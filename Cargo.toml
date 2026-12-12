@@ -1,6 +1,7 @@
 [package]
 name = "adguard"
 version = "0.1.0"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
 edition = "2021"
 description = "AdGuard Home plugin for orca — service backend + DNS rewrite CRUD/status over the REST API"
 
