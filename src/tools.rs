@@ -61,8 +61,13 @@ pub struct EndpointArgs {
     pub name: String,
 }
 
-/// Read an AdGuard Home instance's version and running/protection status.
-#[orca_tool(domain = "adguard", verb = "status", role = "any")]
+#[orca_tool(
+    id = "01a26806-3117-7d14-b44f-d4bae00da4ef",
+    domain = "adguard",
+    verb = "status",
+    role = "any",
+    description = "Read an AdGuard Home instance's version and running/protection status."
+)]
 async fn adguard_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Status> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
@@ -73,8 +78,13 @@ async fn adguard_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Status> {
 // adguard.rewrite.list
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// List every DNS rewrite configured on an AdGuard Home instance.
-#[orca_tool(domain = "adguard", verb = "rewrite.list", role = "any")]
+#[orca_tool(
+    id = "01a26806-3117-7c86-bced-4808fa98af45",
+    domain = "adguard",
+    verb = "rewrite.list",
+    role = "any",
+    description = "List every DNS rewrite configured on an AdGuard Home instance."
+)]
 async fn adguard_rewrite_list(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Vec<Rewrite>> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
@@ -98,9 +108,13 @@ pub struct RewriteArgs {
     pub answer: String,
 }
 
-/// [MUTATES STATE] Add a DNS rewrite. AdGuard permits duplicate (domain, answer)
-/// rows — use `adguard.rewrite.set` for idempotent upsert semantics.
-#[orca_tool(domain = "adguard", verb = "rewrite.add", data_mutation = true)]
+#[orca_tool(
+    id = "01a26806-3117-7ab9-9dd3-a73e19a6d71b",
+    domain = "adguard",
+    verb = "rewrite.add",
+    data_mutation = true,
+    description = "[MUTATES STATE] Add a DNS rewrite. AdGuard permits duplicate (domain, answer) rows — use `adguard.rewrite.set` for idempotent upsert semantics."
+)]
 async fn adguard_rewrite_add(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrite> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
@@ -112,8 +126,13 @@ async fn adguard_rewrite_add(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrit
     Ok(rewrite)
 }
 
-/// [MUTATES STATE] Delete the DNS rewrite matching (domain, answer) exactly.
-#[orca_tool(domain = "adguard", verb = "rewrite.delete", data_mutation = true)]
+#[orca_tool(
+    id = "01a26806-3117-7354-b25e-7d2948466488",
+    domain = "adguard",
+    verb = "rewrite.delete",
+    data_mutation = true,
+    description = "[MUTATES STATE] Delete the DNS rewrite matching (domain, answer) exactly."
+)]
 async fn adguard_rewrite_delete(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrite> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
@@ -129,9 +148,13 @@ async fn adguard_rewrite_delete(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rew
 // adguard.rewrite.set — idempotent upsert
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// [MUTATES STATE] Point `domain` at `answer`, dropping any existing rewrites for
-/// `domain` first. Idempotent — the common "point a name at an IP" operation.
-#[orca_tool(domain = "adguard", verb = "rewrite.set", data_mutation = true)]
+#[orca_tool(
+    id = "01a26806-3117-7995-8258-57eede477bc2",
+    domain = "adguard",
+    verb = "rewrite.set",
+    data_mutation = true,
+    description = "[MUTATES STATE] Point `domain` at `answer`, dropping any existing rewrites for `domain` first. Idempotent — the common \"point a name at an IP\" operation."
+)]
 async fn adguard_rewrite_set(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrite> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
@@ -142,9 +165,13 @@ async fn adguard_rewrite_set(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrit
 // adguard.dns_config.get / adguard.dns_config.set
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Read the DNS server settings (upstreams, bootstrap, cache, rate limit,
-/// blocking mode, ...) as AdGuard Home reports them.
-#[orca_tool(domain = "adguard", verb = "dns_config.get", role = "any")]
+#[orca_tool(
+    id = "01a26806-3117-7f29-a588-70a237b90a66",
+    domain = "adguard",
+    verb = "dns_config.get",
+    role = "any",
+    description = "Read the DNS server settings (upstreams, bootstrap, cache, rate limit, blocking mode, ...) as AdGuard Home reports them."
+)]
 async fn adguard_dns_config_get(
     args: EndpointArgs,
     _ctx: &ToolCtx,
@@ -166,10 +193,13 @@ pub struct DnsConfigSetArgs {
     pub patch: String,
 }
 
-/// [MUTATES STATE] Change the given DNS settings through `/control/dns_config`,
-/// then read them back and fail unless every patched key took. Returns the
-/// settings after the change.
-#[orca_tool(domain = "adguard", verb = "dns_config.set", data_mutation = true)]
+#[orca_tool(
+    id = "01a26806-3117-732e-a750-533d344b5dff",
+    domain = "adguard",
+    verb = "dns_config.set",
+    data_mutation = true,
+    description = "[MUTATES STATE] Change the given DNS settings through `/control/dns_config`, then read them back and fail unless every patched key took. Returns the settings after the change."
+)]
 async fn adguard_dns_config_set(
     args: DnsConfigSetArgs,
     _ctx: &ToolCtx,
