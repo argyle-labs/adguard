@@ -137,7 +137,10 @@ impl Config {
     /// `Basic <base64(user:pass)>` — AdGuard Home's admin auth scheme.
     fn auth_header_value(&self) -> String {
         let raw = format!("{}:{}", self.username, self.password);
-        format!("Basic {}", base64_encode(raw.as_bytes()))
+        format!(
+            "Basic {}",
+            plugin_toolkit::base64::base64_encode(raw.as_bytes())
+        )
     }
 
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
@@ -330,46 +333,9 @@ async fn post_ok<B: Serialize>(
     }
 }
 
-/// Standard-alphabet base64 for the Basic auth header. Hand-rolled to keep the
-/// dependency set minimal (Basic auth is the only base64 use in the plugin).
-fn base64_encode(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
-        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(ALPHABET[(n >> 18 & 0x3f) as usize] as char);
-        out.push(ALPHABET[(n >> 12 & 0x3f) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            ALPHABET[(n >> 6 & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            ALPHABET[(n & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base64_matches_known_vectors() {
-        assert_eq!(base64_encode(b""), "");
-        assert_eq!(base64_encode(b"f"), "Zg==");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(b"foo"), "Zm9v");
-        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
-        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
-        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
-    }
 
     #[test]
     fn auth_header_is_basic_scheme() {
