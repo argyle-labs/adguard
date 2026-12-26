@@ -13,10 +13,7 @@
 pub mod tools;
 
 use plugin_toolkit::reqwest;
-use plugin_toolkit::service::{
-    BoxFuture, Routes, Runtime, ServiceBackend, ServiceCapability, ServiceError, ServiceStatus,
-    WorkloadSpec,
-};
+use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -47,7 +44,7 @@ impl ServiceBackend for AdguardBackend {
     }
 
     /// Runtimes adguard can be placed on. `service.deploy` hands the
-    /// `workload_spec` below to a matching deploy target — this backend never
+    /// `workload_spec` to a matching deploy target — this backend never
     /// drives pct/docker itself (that mechanic lives in the deploy-target domain).
     fn runtimes(&self) -> Vec<Runtime> {
         vec![Runtime::Docker, Runtime::Podman, Runtime::Lxc, Runtime::Vm]
@@ -73,37 +70,6 @@ impl ServiceBackend for AdguardBackend {
     /// here; those are inherited from ServiceBackend's defaults.
     fn data_paths(&self) -> Vec<String> {
         vec!["/config".to_string()]
-    }
-
-    fn workload_spec<'a>(
-        &'a self,
-        _runtime: Runtime,
-        _instance: &'a str,
-        _routes: &'a Routes,
-    ) -> BoxFuture<'a, Result<WorkloadSpec, ServiceError>> {
-        // TODO: describe the adguard workload (image/template, ports, mounts,
-        // env) for the chosen runtime. The deploy target turns this into a
-        // compose service / LXC config / VM. See deploy-target::WorkloadSpec.
-        Box::pin(async move { Err(ServiceError::unimplemented("adguard.workload_spec")) })
-    }
-
-    fn configure<'a>(
-        &'a self,
-        _instance: &'a str,
-        _routes: &'a Routes,
-        _config: &'a str,
-    ) -> BoxFuture<'a, Result<(), ServiceError>> {
-        // TODO: apply adguard-specific config idempotently.
-        Box::pin(async move { Err(ServiceError::unimplemented("adguard.configure")) })
-    }
-
-    fn status<'a>(
-        &'a self,
-        _instance: &'a str,
-        _routes: &'a Routes,
-    ) -> BoxFuture<'a, Result<ServiceStatus, ServiceError>> {
-        // TODO: real health/diagnostics.
-        Box::pin(async move { Err(ServiceError::unimplemented("adguard.status")) })
     }
 }
 
