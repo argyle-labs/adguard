@@ -83,7 +83,7 @@ pub struct Rewrite {
 
 /// The subset of `/control/status` this plugin surfaces.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Status {
+pub struct AdguardServerStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +105,7 @@ pub enum AdguardError {
 }
 
 #[derive(Debug, Clone)]
-pub struct Config {
+pub struct AdguardConfig {
     /// Base URL of the AdGuard admin interface (e.g. `http://host:80`). The
     /// `/control/...` API path is joined onto this.
     pub base_url: String,
@@ -115,7 +115,7 @@ pub struct Config {
     pub insecure: bool,
 }
 
-impl Config {
+impl AdguardConfig {
     pub fn new(
         base_url: impl Into<String>,
         username: impl Into<String>,
@@ -167,7 +167,10 @@ fn transport(e: impl std::fmt::Display) -> AdguardError {
 }
 
 /// `GET /control/status` — version + running/protection flags.
-pub async fn status(client: &reqwest::Client, cfg: &Config) -> Result<Status, AdguardError> {
+pub async fn status(
+    client: &reqwest::Client,
+    cfg: &AdguardConfig,
+) -> Result<AdguardServerStatus, AdguardError> {
     let resp = client
         .get(cfg.control_url("status"))
         .send()
@@ -187,7 +190,7 @@ pub async fn status(client: &reqwest::Client, cfg: &Config) -> Result<Status, Ad
 /// `GET /control/rewrite/list` — every configured DNS rewrite.
 pub async fn list_rewrites(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
 ) -> Result<Vec<Rewrite>, AdguardError> {
     let resp = client
         .get(cfg.control_url("rewrite/list"))
@@ -210,7 +213,7 @@ pub async fn list_rewrites(
 /// [`set_rewrite`].
 pub async fn add_rewrite(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
     rewrite: &Rewrite,
 ) -> Result<(), AdguardError> {
     post_ok(client, &cfg.control_url("rewrite/add"), rewrite).await
@@ -220,7 +223,7 @@ pub async fn add_rewrite(
 /// exactly.
 pub async fn delete_rewrite(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
     rewrite: &Rewrite,
 ) -> Result<(), AdguardError> {
     post_ok(client, &cfg.control_url("rewrite/delete"), rewrite).await
@@ -231,7 +234,7 @@ pub async fn delete_rewrite(
 /// this is the delete-then-add pattern. Returns the applied rewrite.
 pub async fn set_rewrite(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
     domain: &str,
     answer: &str,
 ) -> Result<Rewrite, AdguardError> {
@@ -249,7 +252,7 @@ pub async fn set_rewrite(
 
 pub async fn dns_config(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
 ) -> Result<plugin_toolkit::serde_json::Value, AdguardError> {
     let resp = client
         .get(cfg.control_url("dns_info"))
@@ -293,7 +296,7 @@ pub fn untaken(
 
 pub async fn patch_dns_config(
     client: &reqwest::Client,
-    cfg: &Config,
+    cfg: &AdguardConfig,
     patch: &plugin_toolkit::serde_json::Map<String, plugin_toolkit::serde_json::Value>,
 ) -> Result<plugin_toolkit::serde_json::Value, AdguardError> {
     post_ok(client, &cfg.control_url("dns_config"), patch).await?;
@@ -339,7 +342,7 @@ mod tests {
 
     #[test]
     fn auth_header_is_basic_scheme() {
-        let cfg = Config::new("http://host", "admin", "s3cret");
+        let cfg = AdguardConfig::new("http://host", "admin", "s3cret");
         // base64("admin:s3cret")
         assert_eq!(cfg.auth_header_value(), "Basic YWRtaW46czNjcmV0");
     }
@@ -352,7 +355,7 @@ mod tests {
 
     #[test]
     fn control_url_joins_cleanly() {
-        let cfg = Config::new("http://host:80/", "u", "p");
+        let cfg = AdguardConfig::new("http://host:80/", "u", "p");
         assert_eq!(
             cfg.control_url("rewrite/list"),
             "http://host:80/control/rewrite/list"

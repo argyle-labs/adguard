@@ -17,7 +17,7 @@
 
 use plugin_toolkit::prelude::*;
 
-use crate::{Config, Rewrite, Status};
+use crate::{AdguardConfig, AdguardServerStatus, Rewrite};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // adguard.{list,detail,create,update,delete} — endpoint registry CRUD.
@@ -40,14 +40,14 @@ pub struct AdguardEndpoint {
 
 // ── HTTP client helper ─────────────────────────────────────────────────────
 
-/// Resolve a registered endpoint into a ready [`Config`]: the first reachable
+/// Resolve a registered endpoint into a ready [`AdguardConfig`]: the first reachable
 /// base URL (`resolve_reachable` over the endpoint's `routes` fallback list)
 /// plus the secure-first admin password.
-pub(crate) async fn resolve_config(name: &str) -> Result<Config> {
+pub(crate) async fn resolve_config(name: &str) -> Result<AdguardConfig> {
     let row = endpoint_db::require(name)?;
     let password = plugin_toolkit::secrets::resolve_scoped("adguard", name, "password")?;
     let base_url = route::resolve_reachable(name, &row.routes, row.insecure).await?;
-    Ok(Config::new(base_url, row.username, password.expose_secret()).insecure(row.insecure))
+    Ok(AdguardConfig::new(base_url, row.username, password.expose_secret()).insecure(row.insecure))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -55,7 +55,7 @@ pub(crate) async fn resolve_config(name: &str) -> Result<Config> {
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(clap::Args, Serialize, Deserialize, JsonSchema)]
-pub struct EndpointArgs {
+pub struct AdguardEndpointArgs {
     /// Registered adguard endpoint name.
     #[arg(long)]
     pub name: String,
@@ -68,7 +68,7 @@ pub struct EndpointArgs {
     role = "any",
     description = "Read an AdGuard Home instance's version and running/protection status."
 )]
-async fn adguard_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Status> {
+async fn adguard_status(args: AdguardEndpointArgs, _ctx: &ToolCtx) -> Result<AdguardServerStatus> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
     Ok(crate::status(&client, &cfg).await?)
@@ -85,7 +85,7 @@ async fn adguard_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Status> {
     role = "any",
     description = "List every DNS rewrite configured on an AdGuard Home instance."
 )]
-async fn adguard_rewrite_list(args: EndpointArgs, _ctx: &ToolCtx) -> Result<Vec<Rewrite>> {
+async fn adguard_rewrite_list(args: AdguardEndpointArgs, _ctx: &ToolCtx) -> Result<Vec<Rewrite>> {
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
     Ok(crate::list_rewrites(&client, &cfg).await?)
@@ -173,7 +173,7 @@ async fn adguard_rewrite_set(args: RewriteArgs, _ctx: &ToolCtx) -> Result<Rewrit
     description = "Read the DNS server settings (upstreams, bootstrap, cache, rate limit, blocking mode, ...) as AdGuard Home reports them."
 )]
 async fn adguard_dns_config_get(
-    args: EndpointArgs,
+    args: AdguardEndpointArgs,
     _ctx: &ToolCtx,
 ) -> Result<plugin_toolkit::serde_json::Value> {
     let cfg = resolve_config(&args.name).await?;
