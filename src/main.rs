@@ -19,7 +19,6 @@ use adguard::tools as _;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
     Plugin::named("adguard")
-        .version(env!("CARGO_PKG_VERSION"))
         .service(AdguardBackend::new("adguard"))
         .tools(["adguard."])
         .serve()
