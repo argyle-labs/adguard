@@ -135,7 +135,6 @@ impl AdguardConfig {
         self
     }
 
-    /// `Basic <base64(user:pass)>` — AdGuard Home's admin auth scheme.
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
     /// and TLS verification toggled per `insecure`.
     pub fn build_client(&self) -> Result<reqwest::Client, AdguardError> {
@@ -345,6 +344,16 @@ mod tests {
             !shown.contains("admin") && !shown.contains("s3cret"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn build_client_accepts_basic_auth_credentials() {
+        let cfg = AdguardConfig::new(
+            "http://host",
+            Secret::new("admin".to_owned()),
+            Secret::new("s3cret".to_owned()),
+        );
+        assert!(cfg.build_client().is_ok());
     }
 
     #[test]

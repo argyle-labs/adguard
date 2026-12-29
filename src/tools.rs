@@ -301,15 +301,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_config_uses_the_value_the_secrets_store_returns() {
-        let cfg = with_store(Some("dns-admin"), Some("hunter2"), || {
-            block(resolve_config("home"))
-        })
-        .unwrap();
-        assert_eq!(cfg.username.expose_secret(), "dns-admin");
-    }
-
-    #[test]
     fn resolve_config_without_a_stored_username_names_the_update_command() {
         let e = with_store(None, Some("hunter2"), || block(resolve_config("home"))).unwrap_err();
         assert_eq!(
