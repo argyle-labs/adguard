@@ -13,6 +13,7 @@
 pub mod tools;
 
 use plugin_toolkit::reqwest;
+use plugin_toolkit::secrets::Secret;
 use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -109,8 +110,8 @@ pub struct AdguardConfig {
     /// Base URL of the AdGuard admin interface (e.g. `http://host:80`). The
     /// `/control/...` API path is joined onto this.
     pub base_url: String,
-    pub username: String,
-    pub password: String,
+    pub username: Secret<String>,
+    pub password: Secret<String>,
     /// Skip TLS verification (self-signed homelab certs on an https front-end).
     pub insecure: bool,
 }
@@ -118,13 +119,13 @@ pub struct AdguardConfig {
 impl AdguardConfig {
     pub fn new(
         base_url: impl Into<String>,
-        username: impl Into<String>,
-        password: impl Into<String>,
+        username: Secret<String>,
+        password: Secret<String>,
     ) -> Self {
         Self {
             base_url: base_url.into(),
-            username: username.into(),
-            password: password.into(),
+            username,
+            password,
             insecure: false,
         }
     }
@@ -134,20 +135,11 @@ impl AdguardConfig {
         self
     }
 
-    /// `Basic <base64(user:pass)>` — AdGuard Home's admin auth scheme.
-    fn auth_header_value(&self) -> String {
-        let raw = format!("{}:{}", self.username, self.password);
-        format!(
-            "Basic {}",
-            plugin_toolkit::base64::base64_encode(raw.as_bytes())
-        )
-    }
-
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
     /// and TLS verification toggled per `insecure`.
     pub fn build_client(&self) -> Result<reqwest::Client, AdguardError> {
         plugin_toolkit::api_client::ApiClientBuilder::new()
-            .header("authorization", self.auth_header_value())
+            .basic_auth(&self.username, &self.password)
             .and_then(|b| b.insecure(self.insecure).build())
             .map_err(|e| AdguardError::Transport(format!("client build: {e}")))
     }
@@ -341,10 +333,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auth_header_is_basic_scheme() {
-        let cfg = AdguardConfig::new("http://host", "admin", "s3cret");
-        // base64("admin:s3cret")
-        assert_eq!(cfg.auth_header_value(), "Basic YWRtaW46czNjcmV0");
+    fn debug_redacts_credentials() {
+        let cfg = AdguardConfig::new(
+            "http://host",
+            Secret::new("admin".to_owned()),
+            Secret::new("s3cret".to_owned()),
+        );
+        let shown = format!("{cfg:?}");
+        assert!(
+            !shown.contains("admin") && !shown.contains("s3cret"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn build_client_accepts_basic_auth_credentials() {
+        let cfg = AdguardConfig::new(
+            "http://host",
+            Secret::new("admin".to_owned()),
+            Secret::new("s3cret".to_owned()),
+        );
+        assert!(cfg.build_client().is_ok());
     }
 
     #[test]
@@ -355,7 +364,11 @@ mod tests {
 
     #[test]
     fn control_url_joins_cleanly() {
-        let cfg = AdguardConfig::new("http://host:80/", "u", "p");
+        let cfg = AdguardConfig::new(
+            "http://host:80/",
+            Secret::new("u".to_owned()),
+            Secret::new("p".to_owned()),
+        );
         assert_eq!(
             cfg.control_url("rewrite/list"),
             "http://host:80/control/rewrite/list"
