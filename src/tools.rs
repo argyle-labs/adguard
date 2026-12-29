@@ -31,6 +31,7 @@ use crate::{AdguardConfig, AdguardServerStatus, Rewrite};
 #[endpoint_resource(plugin = "adguard")]
 pub struct AdguardEndpoint {
     pub name: String,
+    #[secret]
     pub username: String,
     #[secret]
     pub password: String,
@@ -42,12 +43,35 @@ pub struct AdguardEndpoint {
 
 /// Resolve a registered endpoint into a ready [`AdguardConfig`]: the first reachable
 /// base URL (`resolve_reachable` over the endpoint's `routes` fallback list)
-/// plus the secure-first admin password.
+/// plus the admin username and password from the secrets store.
 pub(crate) async fn resolve_config(name: &str) -> Result<AdguardConfig> {
     let row = endpoint_db::require(name)?;
-    let password = plugin_toolkit::secrets::resolve_scoped("adguard", name, "password")?;
+    let credentials = Credentials::resolve(name)?;
     let base_url = route::resolve_reachable(name, &row.routes, row.insecure).await?;
-    Ok(AdguardConfig::new(base_url, row.username, password.expose_secret()).insecure(row.insecure))
+    Ok(AdguardConfig::new(
+        base_url,
+        credentials.username.expose_secret(),
+        credentials.password.expose_secret(),
+    )
+    .insecure(row.insecure))
+}
+
+struct Credentials {
+    username: plugin_toolkit::secrets::Secret<String>,
+    password: plugin_toolkit::secrets::Secret<String>,
+}
+
+impl Credentials {
+    fn resolve(name: &str) -> Result<Self> {
+        Ok(Self {
+            username: resolve_secret(name, "username")?,
+            password: resolve_secret(name, "password")?,
+        })
+    }
+}
+
+fn resolve_secret(name: &str, field: &str) -> Result<plugin_toolkit::secrets::Secret<String>> {
+    plugin_toolkit::secrets::resolve_scoped("adguard", name, field)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -208,4 +232,39 @@ async fn adguard_dns_config_set(
     let cfg = resolve_config(&args.name).await?;
     let client = cfg.build_client()?;
     Ok(crate::patch_dns_config(&client, &cfg, &patch).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_secrets<T>(body: impl FnOnce() -> T) -> T {
+        plugin_toolkit::capsink::with_cap_sink(
+            Box::new(|cap: &str, req: &str| {
+                let req: plugin_toolkit::serde_json::Value =
+                    plugin_toolkit::serde_json::from_str(req).map_err(|e| e.to_string())?;
+                let value = match (cap, req["op"].as_str(), req["name"].as_str()) {
+                    ("secret.op", Some("get"), Some("adguard.home.username")) => "admin",
+                    ("secret.op", Some("get"), Some("adguard.home.password")) => "hunter2",
+                    other => return Err(format!("unexpected capability call {other:?}")),
+                };
+                Ok(json!({ "value": value, "found": true }).to_string())
+            }),
+            body,
+        )
+    }
+
+    #[test]
+    fn credentials_resolve_both_fields_from_the_secrets_store() {
+        let credentials = with_secrets(|| Credentials::resolve("home")).unwrap();
+        let cfg = AdguardConfig::new(
+            "http://adguard.lan",
+            credentials.username.expose_secret(),
+            credentials.password.expose_secret(),
+        );
+        assert_eq!(cfg.username, "admin");
+        assert_eq!(cfg.password, "hunter2");
+        assert!(!cfg.username.starts_with("op://"));
+        assert!(!cfg.password.starts_with("op://"));
+    }
 }
