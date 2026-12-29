@@ -13,10 +13,13 @@
 pub mod tools;
 
 use plugin_toolkit::reqwest;
+use plugin_toolkit::reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use plugin_toolkit::secrets::Secret;
 use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 use serde::{Deserialize, Serialize};
+use std::str::FromStr;
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 /// adguard service backend — AdGuard Home DNS sinkhole.
 ///
@@ -136,24 +139,30 @@ impl AdguardConfig {
     }
 
     /// `Basic <base64(user:pass)>` — AdGuard Home's admin auth scheme.
-    fn auth_header_value(&self) -> String {
-        let raw = format!(
+    fn auth_header_value(&self) -> Secret<String> {
+        let raw = Zeroizing::new(format!(
             "{}:{}",
             self.username.expose_secret(),
             self.password.expose_secret()
-        );
-        format!(
+        ));
+        Secret::new(format!(
             "Basic {}",
             plugin_toolkit::base64::base64_encode(raw.as_bytes())
-        )
+        ))
     }
 
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
     /// and TLS verification toggled per `insecure`.
     pub fn build_client(&self) -> Result<reqwest::Client, AdguardError> {
-        plugin_toolkit::api_client::ApiClientBuilder::new()
-            .header("authorization", self.auth_header_value())
-            .and_then(|b| b.insecure(self.insecure).build())
+        let mut authorization = HeaderValue::from_str(self.auth_header_value().expose_secret())
+            .map_err(|e| AdguardError::Transport(format!("client build: {e}")))?;
+        authorization.set_sensitive(true);
+        let mut headers = HeaderMap::new();
+        headers.insert(HeaderName::from_static("authorization"), authorization);
+        reqwest::ClientBuilder::new()
+            .default_headers(headers)
+            .danger_accept_invalid_certs(self.insecure)
+            .build()
             .map_err(|e| AdguardError::Transport(format!("client build: {e}")))
     }
 
@@ -353,7 +362,10 @@ mod tests {
             Secret::new("s3cret".to_owned()),
         );
         // base64("admin:s3cret")
-        assert_eq!(cfg.auth_header_value(), "Basic YWRtaW46czNjcmV0");
+        assert_eq!(
+            cfg.auth_header_value().expose_secret(),
+            "Basic YWRtaW46czNjcmV0"
+        );
     }
 
     #[test]

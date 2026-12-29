@@ -62,18 +62,22 @@ struct Credentials {
 
 impl Credentials {
     fn resolve(name: &str) -> Result<Self> {
-        let username = plugin_toolkit::secrets::resolve_scoped("adguard", name, "username")
-            .map_err(|e| match e.downcast_ref::<plugin_toolkit::secrets::MissingSecret>() {
-                Some(_) => anyhow!(
-                    "adguard endpoint '{name}' has no username in the secrets store; run `orca adguard update name={name} username=<ref-or-value>`"
-                ),
-                None => e,
-            })?;
         Ok(Self {
-            username,
-            password: plugin_toolkit::secrets::resolve_scoped("adguard", name, "password")?,
+            username: resolve_credential(name, "username")?,
+            password: resolve_credential(name, "password")?,
         })
     }
+}
+
+fn resolve_credential(name: &str, field: &str) -> Result<Secret<String>> {
+    plugin_toolkit::secrets::resolve_scoped("adguard", name, field).map_err(|e| {
+        match e.downcast_ref::<plugin_toolkit::secrets::MissingSecret>() {
+            Some(_) => anyhow!(
+                "adguard endpoint '{name}' has no {field} in the secrets store; run `orca adguard update name={name} {field}=op://<vault>/<item>/{field}`"
+            ),
+            None => e,
+        }
+    })
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -264,7 +268,7 @@ mod tests {
 
     fn with_store<T>(
         username: Option<&'static str>,
-        password: &'static str,
+        password: Option<&'static str>,
         body: impl FnOnce() -> T,
     ) -> T {
         plugin_toolkit::capsink::with_cap_sink(
@@ -276,7 +280,7 @@ mod tests {
                         return Ok(json!({ "rows": [endpoint_row()], "affected": 0 }).to_string())
                     }
                     ("secret.op", Some("get"), Some("adguard.home.username")) => username,
-                    ("secret.op", Some("get"), Some("adguard.home.password")) => Some(password),
+                    ("secret.op", Some("get"), Some("adguard.home.password")) => password,
                     other => return Err(format!("unexpected capability call {other:?}")),
                 };
                 Ok(json!({ "value": value, "found": value.is_some() }).to_string())
@@ -287,27 +291,39 @@ mod tests {
 
     #[test]
     fn resolve_config_reads_both_credentials_from_the_secrets_store() {
-        let cfg = with_store(Some("admin"), "hunter2", || block(resolve_config("home"))).unwrap();
+        let cfg = with_store(Some("admin"), Some("hunter2"), || {
+            block(resolve_config("home"))
+        })
+        .unwrap();
         assert_eq!(cfg.base_url, "http://adguard.lan:80");
         assert_eq!(cfg.username.expose_secret(), "admin");
         assert_eq!(cfg.password.expose_secret(), "hunter2");
     }
 
     #[test]
-    fn resolve_config_passes_a_stored_op_reference_through_verbatim() {
-        let cfg = with_store(Some("op://orca/adguard/username"), "hunter2", || {
+    fn resolve_config_uses_the_value_the_secrets_store_returns() {
+        let cfg = with_store(Some("dns-admin"), Some("hunter2"), || {
             block(resolve_config("home"))
         })
         .unwrap();
-        assert_eq!(cfg.username.expose_secret(), "op://orca/adguard/username");
+        assert_eq!(cfg.username.expose_secret(), "dns-admin");
     }
 
     #[test]
     fn resolve_config_without_a_stored_username_names_the_update_command() {
-        let e = with_store(None, "hunter2", || block(resolve_config("home"))).unwrap_err();
+        let e = with_store(None, Some("hunter2"), || block(resolve_config("home"))).unwrap_err();
         assert_eq!(
             e.to_string(),
-            "adguard endpoint 'home' has no username in the secrets store; run `orca adguard update name=home username=<ref-or-value>`"
+            "adguard endpoint 'home' has no username in the secrets store; run `orca adguard update name=home username=op://<vault>/<item>/username`"
+        );
+    }
+
+    #[test]
+    fn resolve_config_without_a_stored_password_names_the_update_command() {
+        let e = with_store(Some("admin"), None, || block(resolve_config("home"))).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "adguard endpoint 'home' has no password in the secrets store; run `orca adguard update name=home password=op://<vault>/<item>/password`"
         );
     }
 }
