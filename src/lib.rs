@@ -17,7 +17,6 @@ use plugin_toolkit::secrets::Secret;
 use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use zeroize::Zeroizing;
 
 /// adguard service backend — AdGuard Home DNS sinkhole.
 ///
@@ -137,23 +136,11 @@ impl AdguardConfig {
     }
 
     /// `Basic <base64(user:pass)>` — AdGuard Home's admin auth scheme.
-    fn auth_header_value(&self) -> Secret<String> {
-        let raw = Zeroizing::new(format!(
-            "{}:{}",
-            self.username.expose_secret(),
-            self.password.expose_secret()
-        ));
-        Secret::new(format!(
-            "Basic {}",
-            plugin_toolkit::base64::base64_encode(raw.as_bytes())
-        ))
-    }
-
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
     /// and TLS verification toggled per `insecure`.
     pub fn build_client(&self) -> Result<reqwest::Client, AdguardError> {
         plugin_toolkit::api_client::ApiClientBuilder::new()
-            .header("authorization", self.auth_header_value().expose_secret())
+            .basic_auth(&self.username, &self.password)
             .and_then(|b| b.insecure(self.insecure).build())
             .map_err(|e| AdguardError::Transport(format!("client build: {e}")))
     }
@@ -345,20 +332,6 @@ async fn post_ok<B: Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn auth_header_is_basic_scheme() {
-        let cfg = AdguardConfig::new(
-            "http://host",
-            Secret::new("admin".to_owned()),
-            Secret::new("s3cret".to_owned()),
-        );
-        // base64("admin:s3cret")
-        assert_eq!(
-            cfg.auth_header_value().expose_secret(),
-            "Basic YWRtaW46czNjcmV0"
-        );
-    }
 
     #[test]
     fn debug_redacts_credentials() {
