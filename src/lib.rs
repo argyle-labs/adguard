@@ -13,11 +13,9 @@
 pub mod tools;
 
 use plugin_toolkit::reqwest;
-use plugin_toolkit::reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use plugin_toolkit::secrets::Secret;
 use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -154,15 +152,9 @@ impl AdguardConfig {
     /// Build the cap-backed HTTP client with the Basic auth header pre-attached
     /// and TLS verification toggled per `insecure`.
     pub fn build_client(&self) -> Result<reqwest::Client, AdguardError> {
-        let mut authorization = HeaderValue::from_str(self.auth_header_value().expose_secret())
-            .map_err(|e| AdguardError::Transport(format!("client build: {e}")))?;
-        authorization.set_sensitive(true);
-        let mut headers = HeaderMap::new();
-        headers.insert(HeaderName::from_static("authorization"), authorization);
-        reqwest::ClientBuilder::new()
-            .default_headers(headers)
-            .danger_accept_invalid_certs(self.insecure)
-            .build()
+        plugin_toolkit::api_client::ApiClientBuilder::new()
+            .header("authorization", self.auth_header_value().expose_secret())
+            .and_then(|b| b.insecure(self.insecure).build())
             .map_err(|e| AdguardError::Transport(format!("client build: {e}")))
     }
 
