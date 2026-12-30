@@ -10,7 +10,7 @@
 
 #![allow(clippy::disallowed_types)]
 
-pub mod tools;
+pub mod endpoint;
 
 use plugin_toolkit::reqwest;
 use plugin_toolkit::secrets::Secret;
@@ -20,11 +20,10 @@ use thiserror::Error;
 
 /// adguard service backend — AdGuard Home DNS sinkhole.
 ///
-/// Implements `ServiceBackend` so the generic `service.*` tools
-/// (deploy/backup/restore/configure/status/connect/sync) drive adguard. This
-/// facet is registered ALONGSIDE the `#[orca_tool]` DNS-rewrite surface in
-/// [`tools`] — one binary, both facets, via the `Plugin` builder. Modeled on
-/// the nfs StorageBackend. See orca/docs/PLUGIN-PROGRAM.md.
+/// Implements `ServiceBackend` so the generic `service.*` seam
+/// (deploy/backup/restore/configure/status) drives adguard. It is the plugin's
+/// only facet; the DNS-rewrite client below is library code with no tool
+/// registration.
 ///
 /// Holds only the provider name; per-instance routes/creds come from the
 /// `Routes` the generic `service.*` tools hand each op.

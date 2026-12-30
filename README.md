@@ -6,9 +6,9 @@
 
 AdGuard Home is a network-wide DNS server that blocks ads and trackers for every device pointed at it.
 
-A first-party [orca](https://github.com/argyle-labs/orca) plugin: first-class CRUD over an already-running AdGuard Home instance's DNS rewrites (plus a status read) over its REST API — so you stop hand-editing `AdGuardHome.yaml`.
+A first-party [orca](https://github.com/argyle-labs/orca) plugin: a `ServiceBackend` for AdGuard Home plus a REST client for its DNS rewrites and settings — so you stop hand-editing `AdGuardHome.yaml`.
 
-This repo is **self-contained** — the steps below run adguard **by hand, without orca**. orca then drives the running instance's DNS rewrites through the tools below.
+This repo is **self-contained** — the steps below run adguard **by hand, without orca**. orca then drives it through its generic seams.
 
 ---
 
@@ -71,28 +71,24 @@ Back up the config/data volume(s) above — that's the whole service state (stop
 
 ## With orca
 
-Register a running AdGuard Home instance as an endpoint, then drive its DNS rewrites over the REST API:
+orca drives adguard through the generic `service.*` seam — deploy, backup,
+restore, configure, status. The plugin registers no operations of its own.
 
 ```sh
-# Register the instance (routes are an ordered, reachable-first fallback list).
-orca adguard.create --name home --username admin \
-    --route lan=http://10.0.0.5:80 --insecure false --enabled true
-orca adguard.list                                    # registered endpoints
-orca adguard.status --name home                      # version + running/protection
-
-# DNS rewrites
-orca adguard.rewrite.list --name home
-orca adguard.rewrite.add    --name home --domain service.example.com --answer 10.0.0.9
-orca adguard.rewrite.set    --name home --domain service.example.com --answer 10.0.0.9  # idempotent upsert
-orca adguard.rewrite.delete --name home --domain service.example.com --answer 10.0.0.9
+orca service.status adguard
+orca service.backup adguard
 ```
 
-The admin password lives in orca's abstract secrets domain (`adguard.<endpoint>.password`), never a plaintext column. Auth is HTTP Basic; `--insecure true` skips TLS verification for a self-signed https front-end.
+Endpoints are typed configuration that orca reconciles: a name, an ordered
+`routes` fallback list, and `username` / `password` secret refs resolved from
+orca's secrets domain. The REST client (rewrites, status, DNS settings) is
+library code awaiting orca's route-realizer seam, which will point DNS names at
+their routes.
 
 ## Layout
 
-- `src/lib.rs` — the AdGuard Home REST client (`Config`, rewrite/status ops).
-- `src/tools.rs` — the `#[endpoint_resource]` registry + `adguard.*` tools.
+- `src/lib.rs` — the `ServiceBackend` and the AdGuard Home REST client (rewrite/status/DNS-settings ops).
+- `src/endpoint.rs` — the `#[endpoint_resource]` registry (no tools) and config resolution.
 - `src/main.rs` — the `Plugin` builder entrypoint.
 - `docs/` — standalone operator notes.
 - `assets/` — plugin icon.
