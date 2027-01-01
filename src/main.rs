@@ -1,25 +1,11 @@
-//! Dynamic (subprocess) entrypoint for the adguard plugin.
-//!
-//! A DUAL-facet plugin: one `Plugin` builder chain registers BOTH the
-//! [`ServiceBackend`](adguard::AdguardBackend) (generic `service.*` lifecycle)
-//! AND the `adguard.` `#[orca_tool]` surface (endpoint registry CRUD + DNS
-//! rewrite CRUD + status). The builder emits all the wire dispatch, so the
-//! plugin hand-writes no op strings and owns no runtime — it reaches orca only
-//! through the socket.
 plugin_toolkit::instrument::bootstrap!();
 
-use adguard::AdguardBackend;
-use plugin_toolkit::plugin::Plugin;
-
-// Force-link this plugin's OWN lib crate so the linker doesn't dead-strip the
-// rlib (and with it every `#[orca_tool]` / `#[endpoint_resource]` registration).
-// The builder does NOT force-link for you, so this `use ... as _;` is required.
-#[allow(unused_imports)]
-use adguard::tools as _;
+use plugin_toolkit::plugin::PluginServer;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
-    Plugin::named("adguard")
-        .service(AdguardBackend::new("adguard"))
-        .tools(["adguard."])
+    PluginServer::named("adguard", plugin_toolkit::plugin_version!())
+        .service(adguard::AdguardBackend::new("adguard"))
+        .dns_provider(adguard::AdguardDns)
+        .instance_config::<adguard::AdguardInstance>()
         .serve()
 }
